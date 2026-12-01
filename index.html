@@ -29,7 +29,7 @@ html,body{margin:0}
 .calendar-scroll{cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .calendar-scroll.dragging{cursor:grabbing}
 .calendar-scroll .cell,.calendar-scroll .num{user-select:none;-webkit-user-select:none}
-.calendar-inner{min-width:680px}
+.calendar-inner{min-width:900px}
 .bulk-row{display:flex;align-items:center;gap:10px}
 .bulk-row>input{flex:none;width:18px;height:18px;accent-color:var(--accent)}
 .bulk-row .row{flex:1;min-width:0}
@@ -97,7 +97,7 @@ h1 span{font-weight:400;color:var(--ink-2)}
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--c)}
 .legend{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
 @media(max-width:640px){
-  .calendar-inner{min-width:680px}
+  .calendar-inner{min-width:900px}
   .cell{min-height:58px;padding:4px 2px;align-items:center}
   .chips{display:none}
   .dots{display:flex}
@@ -474,15 +474,15 @@ calendarScroller.addEventListener('pointerdown',function(e){
   if(e.pointerType==='mouse'&&e.button!==0)return;
   dragStartX=e.clientX;dragStartY=e.clientY;dragScrollLeft=calendarScroller.scrollLeft;
   draggingCalendar=false;dragPointerId=e.pointerId;
+  try{calendarScroller.setPointerCapture(e.pointerId)}catch(ignore){}
 });
 calendarScroller.addEventListener('pointermove',function(e){
   if(dragPointerId!==e.pointerId)return;
   var dx=e.clientX-dragStartX,dy=e.clientY-dragStartY;
-  if(!draggingCalendar&&Math.abs(dx)>7&&Math.abs(dx)>Math.abs(dy)){
+  if(!draggingCalendar&&Math.abs(dx)>5&&Math.abs(dx)>Math.abs(dy)*1.15){
     draggingCalendar=true;calendarScroller.classList.add('dragging');
-    calendarScroller.setPointerCapture(e.pointerId);
   }
-  if(draggingCalendar){calendarScroller.scrollLeft=dragScrollLeft-dx;e.preventDefault()}
+  if(draggingCalendar){calendarScroller.scrollLeft=dragScrollLeft-dx;if(e.cancelable)e.preventDefault()}
 });
 function finishCalendarDrag(e){
   if(dragPointerId!==e.pointerId)return;
