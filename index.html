@@ -25,9 +25,11 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-.calendar-scroll{width:100%;overflow:visible;padding-bottom:6px;touch-action:pan-y}
+.calendar-scroll{width:100%;overflow:hidden;padding-bottom:6px;touch-action:pan-y;position:relative}
 
-.calendar-inner{min-width:0}
+.calendar-inner{min-width:0;will-change:transform}
+.calendar-inner.month-sliding{transition:transform .24s cubic-bezier(.22,.61,.36,1)}
+@media(max-width:640px){.calendar-inner{min-width:0}}
 .bulk-row{display:flex;align-items:center;gap:10px}
 .bulk-row>input{flex:none;width:18px;height:18px;accent-color:var(--accent)}
 .bulk-row .row{flex:1;min-width:0}
@@ -95,7 +97,6 @@ h1 span{font-weight:400;color:var(--ink-2)}
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--c)}
 .legend{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
 @media(max-width:640px){
-  .calendar-inner{min-width:900px}
   .cell{min-height:58px;padding:4px 2px;align-items:center}
   .chips{display:none}
   .dots{display:flex}
@@ -203,7 +204,7 @@ h1 span{font-weight:400;color:var(--ink-2)}
       <div><label for="fDate">Date</label><input id="fDate" type="date" required></div>
       <div><label for="fTime">Time (optional)</label><input id="fTime" type="time"></div>
     </div>
-    <p class="sub" style="margin:8px 0 0">New events are automatically copied to the same date for the next 10 years. Each year's copy can be edited or deleted separately.</p>
+    <p class="sub" style="margin:8px 0 0">Each event is saved once. You can edit or delete it any time.</p>
     <label for="fNotes">Notes</label>
     <textarea id="fNotes" maxlength="1000"></textarea>
     <div class="lg" id="colorLbl">Colour</div>
@@ -465,46 +466,48 @@ $('cancelBtn').addEventListener('click',closeForm);
 $('overlay').addEventListener('click',function(e){if(e.target===$('overlay'))closeForm()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('overlay').hidden)closeForm()});
 
-/* Month navigation by touch swipe and mouse drag. */
+/* Swipe the complete month view, like a calendar app. Touch only; no mouse dragging. */
 var calendarScroller=document.querySelector('.calendar-scroll');
-var gestureX=0,gestureY=0,gestureMode=null,gestureMoved=false,ignoreNextCalendarClick=false;
-function changeMonthFromGesture(dx,dy){
-  if(Math.abs(dx)<45||Math.abs(dx)<=Math.abs(dy)*1.2)return false;
-  view=new Date(view.getFullYear(),view.getMonth()+(dx<0?1:-1),1);
-  renderGrid();
-  ignoreNextCalendarClick=true;
-  return true;
+var calendarInner=document.querySelector('.calendar-inner');
+var touchStartX=0,touchStartY=0,swipeBusy=false;
+function slideToMonth(direction){
+  if(swipeBusy)return;
+  swipeBusy=true;
+  var outgoing=direction>0?'-100%':'100%';
+  var incoming=direction>0?'100%':'-100%';
+  calendarInner.classList.add('month-sliding');
+  calendarInner.style.transform='translateX('+outgoing+')';
+  calendarInner.addEventListener('transitionend',function finishOut(e){
+    if(e.propertyName!=='transform')return;
+    calendarInner.removeEventListener('transitionend',finishOut);
+    view=new Date(view.getFullYear(),view.getMonth()+direction,1);
+    renderGrid();
+    calendarInner.classList.remove('month-sliding');
+    calendarInner.style.transform='translateX('+incoming+')';
+    void calendarInner.offsetWidth;
+    calendarInner.classList.add('month-sliding');
+    calendarInner.style.transform='translateX(0)';
+    calendarInner.addEventListener('transitionend',function finishIn(ev){
+      if(ev.propertyName!=='transform')return;
+      calendarInner.removeEventListener('transitionend',finishIn);
+      calendarInner.classList.remove('month-sliding');
+      calendarInner.style.transform='';
+      swipeBusy=false;
+    });
+  });
 }
-/* Mobile/tablet: use native touch events; vertical page scrolling is left alone. */
 calendarScroller.addEventListener('touchstart',function(e){
-  if(!e.touches||e.touches.length!==1){gestureMode=null;return}
-  gestureX=e.touches[0].clientX;gestureY=e.touches[0].clientY;
-  gestureMode='touch';gestureMoved=false;
+  if(swipeBusy||!e.touches||e.touches.length!==1)return;
+  touchStartX=e.touches[0].clientX;
+  touchStartY=e.touches[0].clientY;
 },{passive:true});
 calendarScroller.addEventListener('touchend',function(e){
-  if(gestureMode!=='touch'||!e.changedTouches||!e.changedTouches.length)return;
-  var dx=e.changedTouches[0].clientX-gestureX;
-  var dy=e.changedTouches[0].clientY-gestureY;
-  if(changeMonthFromGesture(dx,dy))gestureMoved=true;
-  gestureMode=null;
+  if(swipeBusy||!e.changedTouches||!e.changedTouches.length)return;
+  var dx=e.changedTouches[0].clientX-touchStartX;
+  var dy=e.changedTouches[0].clientY-touchStartY;
+  if(Math.abs(dx)>=55&&Math.abs(dx)>Math.abs(dy)*1.25)slideToMonth(dx<0?1:-1);
 },{passive:true});
-calendarScroller.addEventListener('touchcancel',function(){gestureMode=null},{passive:true});
-/* Desktop: click-drag left/right to change month. */
-calendarScroller.addEventListener('mousedown',function(e){
-  if(e.button!==0)return;
-  gestureX=e.clientX;gestureY=e.clientY;gestureMode='mouse';gestureMoved=false;
-});
-document.addEventListener('mouseup',function(e){
-  if(gestureMode!=='mouse')return;
-  var dx=e.clientX-gestureX,dy=e.clientY-gestureY;
-  if(changeMonthFromGesture(dx,dy))gestureMoved=true;
-  gestureMode=null;
-});
-calendarScroller.addEventListener('click',function(e){
-  if(ignoreNextCalendarClick){
-    e.preventDefault();e.stopPropagation();ignoreNextCalendarClick=false;
-  }
-},true);
+calendarScroller.addEventListener('touchcancel',function(){touchStartX=touchStartY=0},{passive:true});
 
 /* ---------- controls ---------- */
 $('prev').addEventListener('click',function(){view=new Date(view.getFullYear(),view.getMonth()-1,1);renderGrid()});
