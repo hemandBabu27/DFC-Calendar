@@ -156,6 +156,7 @@ h1 span{font-weight:400;color:var(--ink-2)}
     <div class="controls">
       <button class="btn" id="selectModeBtn" type="button" hidden>Select events</button>
       <button class="btn danger" id="bulkDeleteBtn" type="button" hidden disabled>Delete selected (0)</button>
+      <button class="btn danger" id="cleanupFutureBtn" type="button" hidden>Remove 2028+ events</button>
       <button class="btn icon" id="prev" type="button" aria-label="Previous month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
       <button class="btn" id="todayBtn" type="button">Today</button>
       <button class="btn icon" id="next" type="button" aria-label="Next month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
@@ -363,6 +364,7 @@ function updateBulkControls(){
   $('bulkDeleteBtn').hidden=!canWrite||!bulkMode;
   $('bulkDeleteBtn').disabled=!n;
   $('bulkDeleteBtn').textContent='Delete selected ('+n+')';
+  $('cleanupFutureBtn').hidden=!canWrite;
 }
 
 function select(k,refocus){
@@ -442,7 +444,7 @@ $('form').addEventListener('submit',function(e){
   saveBtn.disabled=true;setErr('');
   withRetry(function(){return saveEvent(wasEdit?id:null,data)})
     .then(function(){
-      closeForm();toast(wasEdit?'Event updated':'Event added with 10-year copies');
+      closeForm();toast(wasEdit?'Event updated':'Event added');
       var d=parseKey(date);view=new Date(d.getFullYear(),d.getMonth(),1);selected=date;render();
     })
     .catch(function(ex){setErr(errMsg(ex))})
@@ -483,6 +485,14 @@ $('bulkDeleteBtn').addEventListener('click',function(){
   deleteEvents(ids).then(function(){toast(ids.length+' event'+(ids.length===1?'':'s')+' deleted');render()})
     .catch(function(ex){toast(errMsg(ex));updateBulkControls()});
 });
+$('cleanupFutureBtn').addEventListener('click',function(){
+  if(!canWrite)return;
+  if(!window.confirm('Permanently delete every calendar event dated 1 January 2028 or later? Events in 2026 and 2027 will be kept. This cannot be undone.'))return;
+  $('cleanupFutureBtn').disabled=true;
+  deleteEventsAfter2027().then(function(){toast('Events after 2027 deleted');selectedEventIds.clear();render()})
+    .catch(function(ex){toast(errMsg(ex))})
+    .then(function(){$('cleanupFutureBtn').disabled=false});
+});
 
 /* Re-render when the day rolls over so reminder windows stay correct. */
 function checkDay(){var t=todayKey();if(t!==lastToday){lastToday=t;render()}}
@@ -519,21 +529,8 @@ function fetchAll(){
 function saveEvent(id,data){
   if(!canWrite||!sb)return Promise.reject({code:'invalid_argument'});
   var row={title:data.title,date:data.date,time:data.time,notes:data.notes,color:data.color,updated_at:new Date().toISOString()};
-  /* New events are saved as separate annual occurrences for the next 10 years.
-     Each occurrence remains independently editable/deletable in the calendar. */
-  if(!id){
-    var parts=data.date.split('-').map(Number);
-    var year=parts[0], month=parts[1], day=parts[2];
-    var rows=[row];
-    for(var offset=1;offset<=10;offset++){
-      var nextYear=year+offset;
-      var check=new Date(Date.UTC(nextYear,month-1,day));
-      /* Skip dates that do not exist in a given year (for example, Feb 29). */
-      if(check.getUTCFullYear()!==nextYear||check.getUTCMonth()!==month-1||check.getUTCDate()!==day)continue;
-      rows.push({title:data.title,date:nextYear+'-'+pad(month)+'-'+pad(day),time:data.time,notes:data.notes,color:data.color,updated_at:new Date().toISOString()});
-    }
-    return sb.from(TABLE).insert(rows).then(unwrap).then(function(){return fetchAll()});
-  }
+  /* Save one event only. No automatic annual copies are created. */
+  if(!id)return sb.from(TABLE).insert(row).then(unwrap).then(function(){return fetchAll()});
   return sb.from(TABLE).update(row).eq('id',id).select('id').then(unwrap).then(function(res){
     if(!res.data||!res.data.length)throw {code:'invalid_argument'};
     return fetchAll();
@@ -549,6 +546,10 @@ function deleteEvents(ids){
     ids.forEach(function(id){selectedEventIds.delete(id)});
     return fetchAll();
   });
+}
+function deleteEventsAfter2027(){
+  if(!canWrite||!sb)return Promise.reject({code:'invalid_argument'});
+  return sb.from(TABLE).delete().gt('date','2027-12-31').then(unwrap).then(function(){return fetchAll()});
 }
 
 function startRealtime(){
