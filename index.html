@@ -25,11 +25,9 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-.calendar-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding-bottom:6px}
-.calendar-scroll{cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.calendar-scroll.dragging{cursor:grabbing}
-.calendar-scroll .cell,.calendar-scroll .num{user-select:none;-webkit-user-select:none}
-.calendar-inner{min-width:900px}
+.calendar-scroll{width:100%;overflow:visible;padding-bottom:6px;touch-action:pan-y}
+
+.calendar-inner{min-width:0}
 .bulk-row{display:flex;align-items:center;gap:10px}
 .bulk-row>input{flex:none;width:18px;height:18px;accent-color:var(--accent)}
 .bulk-row .row{flex:1;min-width:0}
@@ -467,32 +465,38 @@ $('cancelBtn').addEventListener('click',closeForm);
 $('overlay').addEventListener('click',function(e){if(e.target===$('overlay'))closeForm()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('overlay').hidden)closeForm()});
 
-/* Drag or swipe horizontally to pan the calendar grid. */
+/* Swipe left/right on the calendar to change months. */
 var calendarScroller=document.querySelector('.calendar-scroll');
-var dragStartX=0,dragStartY=0,dragScrollLeft=0,draggingCalendar=false,dragPointerId=null,suppressCalendarClick=false;
+var swipeStartX=0,swipeStartY=0,swipePointerId=null,swipeActive=false,swipeConsumed=false;
 calendarScroller.addEventListener('pointerdown',function(e){
   if(e.pointerType==='mouse'&&e.button!==0)return;
-  dragStartX=e.clientX;dragStartY=e.clientY;dragScrollLeft=calendarScroller.scrollLeft;
-  draggingCalendar=false;dragPointerId=e.pointerId;
-  try{calendarScroller.setPointerCapture(e.pointerId)}catch(ignore){}
+  swipeStartX=e.clientX;swipeStartY=e.clientY;
+  swipePointerId=e.pointerId;swipeActive=false;swipeConsumed=false;
 });
 calendarScroller.addEventListener('pointermove',function(e){
-  if(dragPointerId!==e.pointerId)return;
-  var dx=e.clientX-dragStartX,dy=e.clientY-dragStartY;
-  if(!draggingCalendar&&Math.abs(dx)>5&&Math.abs(dx)>Math.abs(dy)*1.15){
-    draggingCalendar=true;calendarScroller.classList.add('dragging');
+  if(swipePointerId!==e.pointerId)return;
+  var dx=e.clientX-swipeStartX,dy=e.clientY-swipeStartY;
+  if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.25){
+    swipeActive=true;
+    if(e.cancelable)e.preventDefault();
+  }else if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)*1.25){
+    swipePointerId=null;swipeActive=false;
   }
-  if(draggingCalendar){calendarScroller.scrollLeft=dragScrollLeft-dx;if(e.cancelable)e.preventDefault()}
 });
-function finishCalendarDrag(e){
-  if(dragPointerId!==e.pointerId)return;
-  if(draggingCalendar)suppressCalendarClick=true;
-  draggingCalendar=false;dragPointerId=null;calendarScroller.classList.remove('dragging');
+function finishMonthSwipe(e){
+  if(swipePointerId!==e.pointerId)return;
+  var dx=e.clientX-swipeStartX,dy=e.clientY-swipeStartY;
+  if(swipeActive&&Math.abs(dx)>=55&&Math.abs(dx)>Math.abs(dy)*1.25){
+    view=new Date(view.getFullYear(),view.getMonth()+(dx<0?1:-1),1);
+    renderGrid();
+    swipeConsumed=true;
+  }
+  swipePointerId=null;swipeActive=false;
 }
-calendarScroller.addEventListener('pointerup',finishCalendarDrag);
-calendarScroller.addEventListener('pointercancel',finishCalendarDrag);
+calendarScroller.addEventListener('pointerup',finishMonthSwipe);
+calendarScroller.addEventListener('pointercancel',function(){swipePointerId=null;swipeActive=false});
 calendarScroller.addEventListener('click',function(e){
-  if(suppressCalendarClick){e.preventDefault();e.stopPropagation();suppressCalendarClick=false}
+  if(swipeConsumed){e.preventDefault();e.stopPropagation();swipeConsumed=false}
 },true);
 
 /* ---------- controls ---------- */
