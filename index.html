@@ -25,6 +25,11 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
+.calendar-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding-bottom:6px}
+.calendar-inner{min-width:680px}
+.bulk-row{display:flex;align-items:center;gap:10px}
+.bulk-row>input{flex:none;width:18px;height:18px;accent-color:var(--accent)}
+.bulk-row .row{flex:1;min-width:0}
 body{
   background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.4;
   padding-block:20px 48px;
@@ -89,6 +94,7 @@ h1 span{font-weight:400;color:var(--ink-2)}
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--c)}
 .legend{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
 @media(max-width:640px){
+  .calendar-inner{min-width:680px}
   .cell{min-height:58px;padding:4px 2px;align-items:center}
   .chips{display:none}
   .dots{display:flex}
@@ -148,6 +154,8 @@ h1 span{font-weight:400;color:var(--ink-2)}
   <header class="top">
     <h1 id="monthTitle"></h1>
     <div class="controls">
+      <button class="btn" id="selectModeBtn" type="button" hidden>Select events</button>
+      <button class="btn danger" id="bulkDeleteBtn" type="button" hidden disabled>Delete selected (0)</button>
       <button class="btn icon" id="prev" type="button" aria-label="Previous month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
       <button class="btn" id="todayBtn" type="button">Today</button>
       <button class="btn icon" id="next" type="button" aria-label="Next month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
@@ -161,8 +169,12 @@ h1 span{font-weight:400;color:var(--ink-2)}
 
   <div class="layout">
     <section aria-label="Month view">
-      <div class="dow" aria-hidden="true"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>
-      <div class="days" id="days"></div>
+      <div class="calendar-scroll" aria-label="Scrollable calendar">
+        <div class="calendar-inner">
+          <div class="dow" aria-hidden="true"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>
+          <div class="days" id="days"></div>
+        </div>
+      </div>
       <p class="legend">Shaded events are inside their 2-week reminder window. Outlined dots are further away.</p>
     </section>
 
@@ -253,6 +265,7 @@ function fmtTime(t){var hr=+t.slice(0,2),mi=t.slice(3,5);return (hr%12||12)+':'+
 
 var db=null, canWrite=false, loaded=false, loadTimer=null;
 var events=[];
+var bulkMode=false, selectedEventIds=new Set();
 var view=new Date(); view=new Date(view.getFullYear(),view.getMonth(),1);
 var selected=todayKey();
 var lastToday=todayKey();
@@ -310,12 +323,18 @@ function eventRow(e,withWhen){
   var meta=withWhen?fmtShort.format(parseKey(e.date))+(e.time?' · '+fmtTime(e.time):''):(e.time?fmtTime(e.time):'All day');
   var txt=h('div',{class:'txt'},h('div',{class:'t',text:e.title}),h('div',{class:'m',text:meta}));
   if(!withWhen&&e.notes)txt.append(h('div',{class:'m',text:e.notes.length>140?e.notes.slice(0,140)+'…':e.notes}));
-  var row=h('button',{type:'button',class:'row c-'+e.color,onclick:function(){openForm(e.id)}},h('span',{class:'bar'}),txt);
+  var row=h('button',{type:'button',class:'row c-'+e.color,onclick:function(){if(bulkMode)return;openForm(e.id)}},h('span',{class:'bar'}),txt);
   if(withWhen){
     var lbl=d===0?'Today':d===1?'Tomorrow':'In '+d+' days';
     row.append(h('span',{class:'when'+(d===0?' now':d<=3?' soon':''),text:lbl}));
   }
-  return h('li',null,row);
+  var li=h('li',{class:bulkMode?'bulk-row':''});
+  if(bulkMode){
+    var check=h('input',{type:'checkbox','aria-label':'Select '+e.title,checked:selectedEventIds.has(e.id)?'checked':null});
+    check.addEventListener('change',function(){if(check.checked)selectedEventIds.add(e.id);else selectedEventIds.delete(e.id);updateBulkControls()});
+    li.append(check);
+  }
+  li.append(row);return li;
 }
 
 function renderSide(){
@@ -335,7 +354,16 @@ function renderSide(){
   $('addBtn').disabled=false;
 }
 
-function render(){events.sort(cmp);renderGrid();renderSide()}
+function render(){events.sort(cmp);renderGrid();renderSide();updateBulkControls()}
+
+function updateBulkControls(){
+  $('selectModeBtn').hidden=!canWrite;
+  $('selectModeBtn').textContent=bulkMode?'Cancel selection':'Select events';
+  var n=selectedEventIds.size;
+  $('bulkDeleteBtn').hidden=!canWrite||!bulkMode;
+  $('bulkDeleteBtn').disabled=!n;
+  $('bulkDeleteBtn').textContent='Delete selected ('+n+')';
+}
 
 function select(k,refocus){
   selected=k;
@@ -442,6 +470,19 @@ $('next').addEventListener('click',function(){view=new Date(view.getFullYear(),v
 $('todayBtn').addEventListener('click',function(){select(todayKey(),false)});
 $('addBtn').addEventListener('click',function(){if(canWrite)openForm(null,selected);else openAuth()});
 $('addSel').addEventListener('click',function(){if(canWrite)openForm(null,selected);else openAuth()});
+$('selectModeBtn').addEventListener('click',function(){
+  bulkMode=!bulkMode;
+  if(!bulkMode)selectedEventIds.clear();
+  render();
+});
+$('bulkDeleteBtn').addEventListener('click',function(){
+  if(!canWrite||!selectedEventIds.size)return;
+  var ids=Array.from(selectedEventIds);
+  if(!window.confirm('Permanently delete '+ids.length+' selected event'+(ids.length===1?'':'s')+'? This cannot be undone.'))return;
+  $('bulkDeleteBtn').disabled=true;
+  deleteEvents(ids).then(function(){toast(ids.length+' event'+(ids.length===1?'':'s')+' deleted');render()})
+    .catch(function(ex){toast(errMsg(ex));updateBulkControls()});
+});
 
 /* Re-render when the day rolls over so reminder windows stay correct. */
 function checkDay(){var t=todayKey();if(t!==lastToday){lastToday=t;render()}}
@@ -502,6 +543,13 @@ function deleteEvent(id){
   if(!canWrite||!sb)return Promise.reject({code:'invalid_argument'});
   return sb.from(TABLE).delete().eq('id',id).then(unwrap).then(function(){return fetchAll()});
 }
+function deleteEvents(ids){
+  if(!canWrite||!sb||!ids.length)return Promise.reject({code:'invalid_argument'});
+  return sb.from(TABLE).delete().in('id',ids).then(unwrap).then(function(){
+    ids.forEach(function(id){selectedEventIds.delete(id)});
+    return fetchAll();
+  });
+}
 
 function startRealtime(){
   if(channel||!sb)return;
@@ -515,6 +563,7 @@ function openAuth(){$('authOverlay').hidden=false;$('aEmail').focus()}
 
 function setSession(s){
   session=s;canWrite=!!s;db=sb;
+  if(!canWrite){bulkMode=false;selectedEventIds.clear();}
   $('outBtn').hidden=!s;
   $('editLoginBtn').hidden=canWrite;
   if(s){
