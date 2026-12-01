@@ -465,38 +465,45 @@ $('cancelBtn').addEventListener('click',closeForm);
 $('overlay').addEventListener('click',function(e){if(e.target===$('overlay'))closeForm()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('overlay').hidden)closeForm()});
 
-/* Swipe left/right on the calendar to change months. */
+/* Month navigation by touch swipe and mouse drag. */
 var calendarScroller=document.querySelector('.calendar-scroll');
-var swipeStartX=0,swipeStartY=0,swipePointerId=null,swipeActive=false,swipeConsumed=false;
-calendarScroller.addEventListener('pointerdown',function(e){
-  if(e.pointerType==='mouse'&&e.button!==0)return;
-  swipeStartX=e.clientX;swipeStartY=e.clientY;
-  swipePointerId=e.pointerId;swipeActive=false;swipeConsumed=false;
-});
-calendarScroller.addEventListener('pointermove',function(e){
-  if(swipePointerId!==e.pointerId)return;
-  var dx=e.clientX-swipeStartX,dy=e.clientY-swipeStartY;
-  if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.25){
-    swipeActive=true;
-    if(e.cancelable)e.preventDefault();
-  }else if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)*1.25){
-    swipePointerId=null;swipeActive=false;
-  }
-});
-function finishMonthSwipe(e){
-  if(swipePointerId!==e.pointerId)return;
-  var dx=e.clientX-swipeStartX,dy=e.clientY-swipeStartY;
-  if(swipeActive&&Math.abs(dx)>=55&&Math.abs(dx)>Math.abs(dy)*1.25){
-    view=new Date(view.getFullYear(),view.getMonth()+(dx<0?1:-1),1);
-    renderGrid();
-    swipeConsumed=true;
-  }
-  swipePointerId=null;swipeActive=false;
+var gestureX=0,gestureY=0,gestureMode=null,gestureMoved=false,ignoreNextCalendarClick=false;
+function changeMonthFromGesture(dx,dy){
+  if(Math.abs(dx)<45||Math.abs(dx)<=Math.abs(dy)*1.2)return false;
+  view=new Date(view.getFullYear(),view.getMonth()+(dx<0?1:-1),1);
+  renderGrid();
+  ignoreNextCalendarClick=true;
+  return true;
 }
-calendarScroller.addEventListener('pointerup',finishMonthSwipe);
-calendarScroller.addEventListener('pointercancel',function(){swipePointerId=null;swipeActive=false});
+/* Mobile/tablet: use native touch events; vertical page scrolling is left alone. */
+calendarScroller.addEventListener('touchstart',function(e){
+  if(!e.touches||e.touches.length!==1){gestureMode=null;return}
+  gestureX=e.touches[0].clientX;gestureY=e.touches[0].clientY;
+  gestureMode='touch';gestureMoved=false;
+},{passive:true});
+calendarScroller.addEventListener('touchend',function(e){
+  if(gestureMode!=='touch'||!e.changedTouches||!e.changedTouches.length)return;
+  var dx=e.changedTouches[0].clientX-gestureX;
+  var dy=e.changedTouches[0].clientY-gestureY;
+  if(changeMonthFromGesture(dx,dy))gestureMoved=true;
+  gestureMode=null;
+},{passive:true});
+calendarScroller.addEventListener('touchcancel',function(){gestureMode=null},{passive:true});
+/* Desktop: click-drag left/right to change month. */
+calendarScroller.addEventListener('mousedown',function(e){
+  if(e.button!==0)return;
+  gestureX=e.clientX;gestureY=e.clientY;gestureMode='mouse';gestureMoved=false;
+});
+document.addEventListener('mouseup',function(e){
+  if(gestureMode!=='mouse')return;
+  var dx=e.clientX-gestureX,dy=e.clientY-gestureY;
+  if(changeMonthFromGesture(dx,dy))gestureMoved=true;
+  gestureMode=null;
+});
 calendarScroller.addEventListener('click',function(e){
-  if(swipeConsumed){e.preventDefault();e.stopPropagation();swipeConsumed=false}
+  if(ignoreNextCalendarClick){
+    e.preventDefault();e.stopPropagation();ignoreNextCalendarClick=false;
+  }
 },true);
 
 /* ---------- controls ---------- */
