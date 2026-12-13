@@ -1,7 +1,20 @@
--- DFC Calendar: allow unauthenticated visitors to manage every event.
--- Run this in Supabase Dashboard -> SQL Editor for project wfdztznhzfxwfjrqqmqq.
--- WARNING: this intentionally gives the public (anon role) unrestricted
--- read, insert, update, and delete access to public.events.
+-- DFC Calendar: database setup for anonymous public access.
+-- Run this entire script in Supabase Dashboard -> SQL Editor.
+-- WARNING: Anyone on the internet can add, edit, and permanently delete events.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.events (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (char_length(title) between 1 and 120),
+  date date not null,
+  time time without time zone,
+  notes text not null default '',
+  color text not null default 'blue'
+    check (color in ('blue','red','orange','green','purple','gray')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 
 alter table public.events enable row level security;
 
