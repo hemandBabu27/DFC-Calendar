@@ -166,7 +166,7 @@ h1 span{font-weight:400;color:var(--ink-2)}
     </div>
   </header>
 
-  <div class="note">View the calendar freely — sign in only when you want to add, edit, or delete events.</div>
+  <div class="note">Public calendar: anyone can view, add, edit, or delete events. No sign-in required.</div>
   <div class="note" id="note" role="status" hidden></div>
 
   <div class="layout">
@@ -594,9 +594,9 @@ function stopRealtime(){if(channel&&sb){sb.removeChannel(channel)}channel=null}
 function openAuth(){$('authOverlay').hidden=false;$('aEmail').focus()}
 
 function setSession(s){
-  session=s;canWrite=!!s;db=sb;
+  session=s;canWrite=true;db=sb;
   if(!canWrite){bulkMode=false;selectedEventIds.clear();}
-  $('outBtn').hidden=!s;
+  $('outBtn').hidden=true;
   $('editLoginBtn').hidden=canWrite;
   if(s){
     $('authOverlay').hidden=true;showNote('Loading events…');
